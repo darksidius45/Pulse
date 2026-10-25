@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid';
-import { LIMITS, type AnswerValue, type Question } from '../shared/types.ts';
+import { DISPLAYS, LIMITS, type AnswerValue, type Question, type QuestionType } from '../shared/types.ts';
 
 const str = (v: unknown, max: number, fallback = ''): string =>
   typeof v === 'string' ? v.trim().slice(0, max) : fallback;
@@ -18,6 +18,10 @@ export function sanitizeQuestions(input: unknown): Question[] {
     const q = raw as Record<string, unknown>;
     const id = str(q.id, 32) || nanoid(10);
     const title = str(q.title, LIMITS.titleLength);
+    const display = (type: QuestionType) => {
+      const options = DISPLAYS[type] as readonly { id: string }[];
+      return options.some((d) => d.id === q.display) ? (q.display as string) : options[0]!.id;
+    };
     switch (q.type) {
       case 'choice': {
         const options = (Array.isArray(q.options) ? q.options : [])
@@ -28,23 +32,23 @@ export function sanitizeQuestions(input: unknown): Question[] {
           }));
         const correct = str(q.correctOptionId, 32);
         out.push({
-          id, type: 'choice', title, options,
+          id, type: 'choice', title, options, display: display('choice'),
           multiple: q.multiple === true,
           correctOptionId: options.some((o) => o.id === correct) ? correct : null,
         });
         break;
       }
       case 'wordcloud':
-        out.push({ id, type: 'wordcloud', title, maxEntries: int(q.maxEntries, 1, LIMITS.maxWordEntries, 3), mood: q.mood !== false });
+        out.push({ id, type: 'wordcloud', title, display: display('wordcloud'), maxEntries: int(q.maxEntries, 1, LIMITS.maxWordEntries, 3), mood: q.mood !== false });
         break;
       case 'open':
-        out.push({ id, type: 'open', title, mood: q.mood !== false });
+        out.push({ id, type: 'open', title, display: display('open'), mood: q.mood !== false });
         break;
       case 'scale': {
         const min = int(q.min, 0, 1, 1);
         const max = int(q.max, min + 1, 10, 5);
         out.push({
-          id, type: 'scale', title, min, max,
+          id, type: 'scale', title, min, max, display: display('scale'),
           minLabel: str(q.minLabel, 40), maxLabel: str(q.maxLabel, 40),
         });
         break;

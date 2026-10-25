@@ -6,7 +6,7 @@
  *   API=http://192.168.1.10:3001 npm run bots -- 123456
  */
 import { io, type Socket } from 'socket.io-client';
-import type { AnswerValue, AudienceState, ClientToServerEvents, ServerToClientEvents } from '../shared/types.ts';
+import { REACTIONS, type AnswerValue, type AudienceState, type ClientToServerEvents, type ServerToClientEvents } from '../shared/types.ts';
 
 const [code, countArg] = process.argv.slice(2);
 const API = process.env.API ?? `http://localhost:${process.env.API_PORT ?? 3001}`;
@@ -66,6 +66,16 @@ for (let i = 0; i < COUNT; i++) {
     });
   });
   socket.on('audience:state', maybeAnswer);
+
+  // Иногда бот реагирует: чаще огнём и аплодисментами, иногда сериями, как живой зал.
+  const react = () => {
+    if (socket.connected && Math.random() < 0.5) {
+      const emoji = Math.random() < 0.6 ? pick(['🔥', '👏'] as const) : pick([...REACTIONS]);
+      socket.emit('audience:react', { emoji });
+    }
+    setTimeout(react, 1500 + Math.random() * 8000);
+  };
+  setTimeout(react, Math.random() * 5000);
 }
 
 console.log(`${COUNT} ботов подключаются к ${code} через ${API}. Ctrl+C — выйти.`);

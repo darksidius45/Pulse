@@ -80,6 +80,11 @@ app.post('/api/polls/:id/sessions', (req, res) => {
   res.status(201).json({ sessionId: s.id, code: s.code, hostToken: s.hostToken });
 });
 
+/** Для проверки контейнера: сервер жив и в каком состоянии модель настроения. */
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, sentiment: sentiment.status });
+});
+
 /** Адреса в локальной сети — чтобы QR-код открывался с телефонов, даже если ведущий открыл localhost. */
 app.get('/api/network', (_req, res) => {
   // Сначала обычные сетевые карты (Wi-Fi, Ethernet), потом VPN и виртуальные интерфейсы.
@@ -89,7 +94,9 @@ app.get('/api/network', (_req, res) => {
     .flatMap(([, list]) => list ?? [])
     .filter((i) => i.family === 'IPv4' && !i.internal)
     .map((i) => i.address);
-  res.json({ publicUrl: process.env.PUBLIC_URL ?? null, lanAddresses: lan });
+  // В Docker видны только внутренние адреса контейнера — телефонам они не помогут.
+  const detect = process.env.PULSE_LAN_DETECT !== '0';
+  res.json({ publicUrl: process.env.PUBLIC_URL || null, lanAddresses: detect ? lan : [] });
 });
 
 // ---------- Статика в продакшене ----------

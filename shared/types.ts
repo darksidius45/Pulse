@@ -11,6 +11,8 @@ interface QuestionBase {
   id: string;
   type: QuestionType;
   title: string;
+  /** Как показывать результаты на экране. Нет поля — первый вариант из DISPLAYS. */
+  display?: string;
 }
 
 /** Выбор одного или нескольких вариантов. Если задан correctOptionId — это вопрос викторины. */
@@ -49,6 +51,38 @@ export interface ScaleQuestion extends QuestionBase {
 
 export type Question = ChoiceQuestion | WordCloudQuestion | OpenQuestion | ScaleQuestion;
 
+/** Виды вывода результатов для каждого типа вопроса. Первый — по умолчанию. */
+export const DISPLAYS = {
+  choice: [
+    { id: 'bars', label: 'Полосы' },
+    { id: 'columns', label: 'Столбцы' },
+    { id: 'donut', label: 'Кольцо' },
+    { id: 'dots', label: 'Точки' },
+  ],
+  wordcloud: [
+    { id: 'cloud', label: 'Облако' },
+    { id: 'bubbles', label: 'Пузыри' },
+    { id: 'list', label: 'Рейтинг' },
+  ],
+  open: [
+    { id: 'wall', label: 'Стена' },
+    { id: 'spotlight', label: 'По одному' },
+  ],
+  scale: [
+    { id: 'histogram', label: 'Гистограмма' },
+    { id: 'gauge', label: 'Спидометр' },
+    { id: 'dots', label: 'Точки' },
+  ],
+} as const satisfies Record<QuestionType, readonly { id: string; label: string }[]>;
+
+export type DisplayOf<T extends QuestionType> = (typeof DISPLAYS)[T][number]['id'];
+
+/** Вид вывода вопроса с учётом значения по умолчанию и устаревших значений. */
+export function displayOf(q: Question, override?: string | null): string {
+  const allowed = DISPLAYS[q.type] as readonly { id: string }[];
+  const wanted = override ?? q.display;
+  return allowed.some((d) => d.id === wanted) ? wanted! : allowed[0]!.id;
+}
 export interface Poll {
   id: string;
   title: string;
@@ -170,16 +204,23 @@ export interface HostState {
 
 export type Ack<T = undefined> = (res: { ok: true; data?: T } | { ok: false; error: string }) => void;
 
+/** Реакции, которые зал может отправить в любой момент. */
+export const REACTIONS = ['🔥', '👏', '😂', '❤️', '🤯', '👍'] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
 export interface ServerToClientEvents {
   'audience:state': (state: AudienceState) => void;
   'host:state': (state: HostState) => void;
   'results': (payload: ResultsPayload) => void;
   'participants': (count: number) => void;
+  /** Пачка реакций за последние ~100 мс — экран выпускает их вверх. */
+  'reactions': (batch: Reaction[]) => void;
 }
 
 export interface ClientToServerEvents {
   'audience:join': (p: { code: string; participantId: string }, ack: Ack<AudienceState>) => void;
   'audience:answer': (p: { questionId: string; value: AnswerValue }, ack: Ack<AnswerValue>) => void;
+  'audience:react': (p: { emoji: Reaction }) => void;
   'host:join': (p: { sessionId: string; hostToken: string }, ack: Ack<HostState>) => void;
   'host:goto': (p: { index: number }, ack?: Ack) => void;
   'host:voting': (p: { open: boolean }, ack?: Ack) => void;

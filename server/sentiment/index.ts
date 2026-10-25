@@ -1,8 +1,8 @@
-import { resolve } from 'node:path';
-import { env, pipeline, type FeatureExtractionPipeline } from '@huggingface/transformers';
+import type { FeatureExtractionPipeline } from '@huggingface/transformers';
 import type { MoodStatus } from '../../shared/types.ts';
 import { embeddings } from '../db.ts';
 import { train, type Classifier } from './classifier.ts';
+import { MODEL, PREFIX, loadExtractor } from './model.ts';
 import { SEED } from './seed.ts';
 
 /**
@@ -17,12 +17,7 @@ import { SEED } from './seed.ts';
  * а экран показывает «модель загружается».
  */
 
-const MODEL = process.env.PULSE_SENTIMENT_MODEL ?? 'Xenova/multilingual-e5-small';
-// e5 обучали с префиксами "query: " / "passage: " — без них качество заметно ниже.
-const PREFIX = MODEL.includes('e5') ? 'query: ' : '';
 const BATCH = 32;
-
-env.cacheDir = resolve(process.env.PULSE_MODELS_DIR ?? 'data/models');
 
 /** Ключ кэша: регистр, «ё» и пробелы не влияют на тональность. Эмодзи оставляем — они важны. */
 export const sentimentKey = (text: string) =>
@@ -66,7 +61,7 @@ class SentimentService {
     if (this.status === 'off') return;
     const started = performance.now();
     try {
-      this.extractor = await pipeline('feature-extraction', MODEL, { dtype: 'q8' });
+      this.extractor = await loadExtractor();
       const seedVectors = await this.embed(SEED.map((s) => s.text));
       this.classifier = train(seedVectors, SEED.map((s) => s.label));
 

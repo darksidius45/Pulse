@@ -4,6 +4,7 @@ import { LIMITS, type AnswerValue, type AudienceState, type PublicQuestion } fro
 import { connect, type PulseSocket } from '../lib/socket.ts';
 import { participantId } from '../lib/storage.ts';
 import { Logo } from '../components/Logo.tsx';
+import { ReactionBar } from '../components/Reactions.tsx';
 import { PALETTE, scaleColor } from '../components/viz/util.ts';
 
 export default function Join() {
@@ -123,6 +124,9 @@ function Live({ code }: { code: string }) {
       ) : (
         <Notice title="Ждём начала">Вопрос появится, когда ведущий его откроет.</Notice>
       )}
+      {/* Место под панель реакций, чтобы она не закрывала кнопку «Отправить» */}
+      <div className="h-24 shrink-0" aria-hidden />
+      <ReactionBar onReact={(emoji) => socketRef.current?.emit('audience:react', { emoji })} />
     </Shell>
   );
 }

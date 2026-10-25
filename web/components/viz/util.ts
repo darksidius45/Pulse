@@ -24,7 +24,12 @@ export function seeded(seed: number): () => number {
 }
 
 /** Плавно догоняет целевое значение — для счётчиков и процентов. */
-export function useAnimatedNumber(target: number, duration = 600): number {
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+
+/** С перелётом и возвратом — для стрелок и указателей, чтобы движение ощущалось физическим. */
+export const easeOutBack = (t: number) => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+
+export function useAnimatedNumber(target: number, duration = 600, ease: (t: number) => number = easeOutCubic): number {
   const [value, setValue] = useState(target);
   const from = useRef(target);
 
@@ -34,7 +39,7 @@ export function useAnimatedNumber(target: number, duration = 600): number {
     let raf = 0;
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
+      const eased = ease(t);
       const v = initial + (target - initial) * eased;
       from.current = v;
       setValue(v);

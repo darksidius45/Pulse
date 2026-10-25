@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { moodEnabled, type HostState, type ResultsPayload } from '../../shared/types.ts';
+import { DISPLAYS, displayOf, moodEnabled, type HostState, type ResultsPayload } from '../../shared/types.ts';
 import { connect, type PulseSocket } from '../lib/socket.ts';
 import { hostTokens } from '../lib/storage.ts';
 import { useJoinBase } from '../lib/joinUrl.ts';
 import { JoinScreen, Stage } from '../components/Stage.tsx';
 import type { StageView } from '../components/viz/Results.tsx';
+import { ReactionLayer, useReactionParticles } from '../components/Reactions.tsx';
 
 /** Скрываем панель управления, когда мышь не двигается — на проекторе она не нужна. */
 function useIdle(ms: number) {
@@ -40,7 +41,24 @@ export default function Present() {
   const [showJoin, setShowJoin] = useState(true);
   const [revealCorrect, setRevealCorrect] = useState(false);
   const [view, setView] = useState<StageView>('results');
+  // Вид, выбранный клавишей V прямо в эфире; сбрасывается при переходе к другому вопросу.
+  const [display, setDisplay] = useState<string | null>(null);
+  const [hint, setHint] = useState<{ text: string; key: number } | null>(null);
+  const [showReactions, setShowReactions] = useState(true);
+  const reactions = useReactionParticles();
   const idle = useIdle(2500);
+
+  const flash = useCallback((text: string) => setHint({ text, key: Date.now() }), []);
+  const firstReactionsRender = useRef(true);
+  useEffect(() => {
+    if (firstReactionsRender.current) { firstReactionsRender.current = false; return; }
+    flash(showReactions ? 'Реакции видны' : 'Реакции скрыты');
+  }, [showReactions, flash]);
+  useEffect(() => {
+    if (!hint) return;
+    const t = setTimeout(() => setHint(null), 1400);
+    return () => clearTimeout(t);
+  }, [hint]);
 
   useEffect(() => {
     const token = hostTokens.get(sessionId);
@@ -69,11 +87,12 @@ export default function Present() {
     });
     socket.on('results', setResults);
     socket.on('participants', (n) => setState((s) => (s ? { ...s, participants: n } : s)));
+    socket.on('reactions', reactions.burst);
 
     return () => {
       socket.disconnect();
     };
-  }, [sessionId]);
+  }, [sessionId, reactions.burst]);
 
   const send = socketRef.current;
   const session = state?.session;
@@ -84,9 +103,23 @@ export default function Present() {
     if (i < 0 || i >= total) return;
     setRevealCorrect(false);
     setView('results');
+    setDisplay(null);
     setShowJoin(false);
     send?.emit('host:goto', { index: i });
   }, [send, total]);
+
+  /** Следующий вид вывода для текущего вопроса — по кругу. */
+  const cycleDisplay = useCallback(() => {
+    const q = state?.questions[index];
+    if (!q) return;
+    const list = DISPLAYS[q.type];
+    const current = list.findIndex((d) => d.id === displayOf(q, display));
+    const next = list[(current + 1) % list.length]!;
+    setDisplay(next.id);
+    setView('results');
+    setShowJoin(false);
+    flash(next.label);
+  }, [state, index, display, flash]);
 
   const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -115,12 +148,14 @@ export default function Present() {
         case 'm': case 'ь':
           if (moodEnabled(state!.questions[index]!)) setView((v) => (v === 'mood' ? 'results' : 'mood'));
           break;
+        case 'v': case 'м': cycleDisplay(); break;
+        case 'r': case 'к': setShowReactions((v) => !v); break;
         case 'f': case 'а': toggleFullscreen(); break;
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [session, state, index, showJoin, goto, send]);
+  }, [session, state, index, showJoin, goto, send, cycleDisplay, flash]);
 
   if (error) {
     return (
@@ -167,7 +202,16 @@ export default function Present() {
           resultsVisible={session.resultsVisible}
           revealCorrect={revealCorrect}
           view={view}
+          display={display}
         />
+      )}
+
+      {showReactions && <ReactionLayer particles={reactions.particles} onDone={reactions.remove} />}
+
+      {hint && (
+        <div key={hint.key} role="status" className="hint-flash absolute top-[42%] left-1/2 rounded-full bg-ink text-paper px-6 py-3 font-display font-semibold text-lg pointer-events-none">
+          {hint.text}
+        </div>
       )}
 
       {!connected && (
@@ -211,6 +255,16 @@ export default function Present() {
             {session.resultsVisible
               ? <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
               : <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6" />}
+          </Ctl>
+          <Ctl label={`Сменить вид: ${DISPLAYS[question.type].find((d) => d.id === displayOf(question, display))?.label} (V)`} onClick={cycleDisplay}>
+            <path d="M4 5h7v6H4zM13 5h7v3h-7zM13 10h7v9h-7zM4 13h7v6H4z" />
+          </Ctl>
+          <Ctl
+            label={showReactions ? 'Скрыть реакции (R)' : 'Показать реакции (R)'}
+            active={!showReactions}
+            onClick={() => setShowReactions((v) => !v)}
+          >
+            <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
           </Ctl>
           {moodEnabled(question) && (
             <Ctl label="Настроение зала (M)" active={view === 'mood'} onClick={() => { setShowJoin(false); setView((v) => (v === 'mood' ? 'results' : 'mood')); }}>

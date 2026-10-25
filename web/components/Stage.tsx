@@ -25,7 +25,7 @@ const answersWord = (n: number) => {
  * поэтому один и тот же компонент работает и на проекторе, и в маленьком превью редактора.
  */
 export function Stage({
-  question, payload, index, total, join, resultsVisible = true, revealCorrect = false, view = 'results',
+  question, payload, index, total, join, resultsVisible = true, revealCorrect = false, view = 'results', display,
 }: {
   question: Question;
   payload: ResultsPayload | null;
@@ -35,6 +35,7 @@ export function Stage({
   resultsVisible?: boolean;
   revealCorrect?: boolean;
   view?: StageView;
+  display?: string | null;
 }) {
   const own = payload?.questionId === question.id ? payload : null;
   const responders = own?.responders ?? 0;
@@ -76,7 +77,7 @@ export function Stage({
 
         <main className="relative flex-1 min-h-0 mt-[3cqh]">
           {resultsVisible ? (
-            <Results question={question} payload={payload} revealCorrect={revealCorrect} view={view} />
+            <Results question={question} payload={payload} revealCorrect={revealCorrect} view={view} display={display} />
           ) : (
             <div className="h-full grid place-items-center">
               <p className="font-display font-semibold text-ink-soft text-[clamp(1rem,2.4cqw,2.4rem)]">
@@ -112,7 +113,7 @@ export function JoinScreen({ join, title, participants }: { join: JoinInfo; titl
     <div className="w-full h-full bg-ink text-paper grid place-items-center" style={{ containerType: 'size' }}>
       <div className="grid grid-cols-[auto_1fr] items-center gap-[6cqw] px-[6cqw] max-w-[170cqh] w-full">
         <div className="rounded-[2.5cqw] bg-paper p-[2.5cqh]">
-          <QRCodeSVG value={`${join.base}/j/${join.code}`} bgColor="transparent" fgColor="#1c1546" className="w-[52cqh] h-[52cqh]" />
+          <QRCodeSVG value={`${join.base}/j/${join.code}`} bgColor="transparent" fgColor="#1c1546" className="w-[min(52cqh,36cqw)] h-[min(52cqh,36cqw)]" />
         </div>
         <div>
           <p className="font-display font-semibold text-[clamp(1rem,2.2cqw,2rem)] opacity-70">{title}</p>

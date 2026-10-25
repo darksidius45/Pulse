@@ -1,0 +1,22 @@
+# Запуск: ./start.sh (сам определит адрес для QR-кода) или docker compose up -d --build
+services:
+  pulse:
+    build:
+      context: .
+      args:
+        # Модель и откуда её качать. Если huggingface.co недоступен — PULSE_MODELS_HOST=https://hf-mirror.com/
+        PULSE_SENTIMENT_MODEL: ${PULSE_SENTIMENT_MODEL:-Xenova/multilingual-e5-small}
+        PULSE_MODELS_HOST: ${PULSE_MODELS_HOST:-https://huggingface.co/}
+    image: pulse:latest
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      # Адрес, который попадёт в QR-код. Изнутри контейнера адрес компьютера в сети не виден.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+    volumes:
+      - pulse-data:/app/data
+
+volumes:
+  pulse-data:

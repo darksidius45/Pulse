@@ -1,7 +1,8 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
+import { REACTIONS } from '../shared/types.ts';
 import type {
-  Ack, AudienceState, ClientToServerEvents, HostState, PublicQuestion, Question, ResultsPayload,
+  Ack, AudienceState, Reaction, ClientToServerEvents, HostState, PublicQuestion, Question, ResultsPayload,
   ServerToClientEvents, SessionInfo,
 } from '../shared/types.ts';
 import { aggregate } from './aggregate.ts';
@@ -26,6 +27,13 @@ const presence = new Map<string, Map<string, number>>();
 /** Отложенная рассылка результатов: не чаще одного раза в RESULTS_THROTTLE_MS. */
 const pendingResults = new Map<string, NodeJS.Timeout>();
 const RESULTS_THROTTLE_MS = 150;
+
+/** Реакции копим и отправляем экрану пачкой раз в REACTION_FLUSH_MS. */
+const pendingReactions = new Map<string, Reaction[]>();
+const REACTION_FLUSH_MS = 100;
+/** Не чаще одной реакции в REACTION_COOLDOWN_MS с одного устройства — иначе зал «зальёт» экран. */
+const REACTION_COOLDOWN_MS = 200;
+const MAX_REACTIONS_PER_FLUSH = 40;
 
 function publicQuestion(q: Question | undefined): PublicQuestion | null {
   if (!q) return null;
@@ -113,6 +121,20 @@ export function attachRealtime(server: HttpServer): IO {
 
   sentiment.onUpdate((ids) => ids.forEach(scheduleResults));
 
+  function queueReaction(sessionId: string, emoji: Reaction) {
+    const batch = pendingReactions.get(sessionId);
+    if (batch) {
+      if (batch.length < MAX_REACTIONS_PER_FLUSH) batch.push(emoji);
+      return;
+    }
+    pendingReactions.set(sessionId, [emoji]);
+    setTimeout(() => {
+      const out = pendingReactions.get(sessionId);
+      pendingReactions.delete(sessionId);
+      if (out?.length) io.to(hostRoom(sessionId)).emit('reactions', out);
+    }, REACTION_FLUSH_MS);
+  }
+
   function trackPresence(sessionId: string, participantId: string, delta: 1 | -1) {
     const map = presence.get(sessionId) ?? new Map<string, number>();
     const next = (map.get(participantId) ?? 0) + delta;
@@ -139,6 +161,17 @@ export function attachRealtime(server: HttpServer): IO {
   }
 
   io.on('connection', (socket: PulseSocket) => {
+    let lastReaction = 0;
+
+    socket.on('audience:react', ({ emoji } = {} as { emoji: Reaction }) => {
+      const { role, sessionId } = socket.data;
+      if (role !== 'audience' || !sessionId || !REACTIONS.includes(emoji)) return;
+      const now = Date.now();
+      if (now - lastReaction < REACTION_COOLDOWN_MS) return;
+      lastReaction = now;
+      queueReaction(sessionId, emoji);
+    });
+
     socket.on('audience:join', ({ code, participantId }, ack) => {
       const s = typeof code === 'string' ? sessions.findLiveByCode(code.replace(/\D/g, '')) : null;
       if (!s) return ack({ ok: false, error: 'Сессия с таким кодом не найдена или уже закончилась' });

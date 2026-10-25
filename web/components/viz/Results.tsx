@@ -1,6 +1,14 @@
-import { moodEnabled, type Question, type Results as ResultsData, type ResultsPayload } from '../../../shared/types.ts';
+import { displayOf, moodEnabled, type Question, type Results as ResultsData, type ResultsPayload } from '../../../shared/types.ts';
 import { summarizeMood } from '../../../shared/mood.ts';
 import { ChoiceBars } from './ChoiceBars.tsx';
+import { ChoiceColumns } from './ChoiceColumns.tsx';
+import { ChoiceDonut } from './ChoiceDonut.tsx';
+import { ChoiceDots } from './ChoiceDots.tsx';
+import { OpenSpotlight } from './OpenSpotlight.tsx';
+import { ScaleDots } from './ScaleDots.tsx';
+import { ScaleGauge } from './ScaleGauge.tsx';
+import { WordBubbles } from './WordBubbles.tsx';
+import { WordRanking } from './WordRanking.tsx';
 import { MoodView } from './MoodView.tsx';
 import { OpenWall } from './OpenWall.tsx';
 import { ScaleChart } from './ScaleChart.tsx';
@@ -8,16 +16,19 @@ import { WordCloud } from './WordCloud.tsx';
 
 export type StageView = 'results' | 'mood';
 
-/** Выбирает визуализацию по типу вопроса. */
+/** Выбирает визуализацию по типу вопроса и виду вывода. */
 export function Results({
-  question, payload, revealCorrect = false, compact = false, view = 'results',
+  question, payload, revealCorrect = false, compact = false, view = 'results', display,
 }: {
   question: Question;
   payload: ResultsPayload | null;
   revealCorrect?: boolean;
   compact?: boolean;
   view?: StageView;
+  /** Вид, временно выбранный ведущим в эфире; иначе — из настроек вопроса. */
+  display?: string | null;
 }) {
+  const mode = displayOf(question, display);
   const results = payload?.questionId === question.id ? payload.results : emptyResults(question);
   const responders = payload?.questionId === question.id ? payload.responders : 0;
   // Красим по тональности, только когда модель работает: иначе всё было бы бледным.
@@ -38,18 +49,28 @@ export function Results({
     );
   }
 
-  switch (question.type) {
-    case 'choice':
-      return results.type === 'choice' ? (
-        <ChoiceBars question={question} data={results} responders={responders} revealCorrect={revealCorrect} compact={compact} />
-      ) : null;
-    case 'wordcloud':
-      return results.type === 'wordcloud' ? <WordCloud data={results} byMood={byMood} /> : null;
-    case 'open':
-      return results.type === 'open' ? <OpenWall data={results} compact={compact} byMood={byMood} /> : null;
-    case 'scale':
-      return results.type === 'scale' ? <ScaleChart question={question} data={results} compact={compact} /> : null;
+  if (question.type === 'choice' && results.type === 'choice') {
+    const props = { question, data: results, responders, revealCorrect };
+    if (mode === 'columns') return <ChoiceColumns {...props} />;
+    if (mode === 'donut') return <ChoiceDonut {...props} />;
+    if (mode === 'dots') return <ChoiceDots {...props} />;
+    return <ChoiceBars {...props} compact={compact} />;
   }
+  if (question.type === 'wordcloud' && results.type === 'wordcloud') {
+    if (mode === 'bubbles') return <WordBubbles data={results} byMood={byMood} />;
+    if (mode === 'list') return <WordRanking data={results} byMood={byMood} />;
+    return <WordCloud data={results} byMood={byMood} />;
+  }
+  if (question.type === 'open' && results.type === 'open') {
+    if (mode === 'spotlight') return <OpenSpotlight data={results} byMood={byMood} />;
+    return <OpenWall data={results} compact={compact} byMood={byMood} />;
+  }
+  if (question.type === 'scale' && results.type === 'scale') {
+    if (mode === 'gauge') return <ScaleGauge question={question} data={results} />;
+    if (mode === 'dots') return <ScaleDots question={question} data={results} />;
+    return <ScaleChart question={question} data={results} compact={compact} />;
+  }
+  return null;
 }
 
 export function emptyResults(q: Question): ResultsData {

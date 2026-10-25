@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { LIMITS, QUESTION_TYPE_LABELS, moodEnabled, type Poll, type Question, type QuestionType } from '../../shared/types.ts';
+import { DISPLAYS, LIMITS, QUESTION_TYPE_LABELS, displayOf, moodEnabled, type Poll, type Question, type QuestionType } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { hostTokens } from '../lib/storage.ts';
 import { Logo } from '../components/Logo.tsx';
@@ -340,6 +340,29 @@ function QuestionForm({
           value={q.title}
           onChange={(e) => onChange({ ...q, title: e.target.value })}
         />
+      </div>
+
+      <div>
+        <Label>Вид на экране</Label>
+        <div role="radiogroup" aria-label="Вид на экране" className="flex flex-wrap gap-1.5">
+          {DISPLAYS[q.type].map((d) => {
+            const on = displayOf(q) === d.id;
+            return (
+              <button
+                key={d.id}
+                role="radio"
+                aria-checked={on}
+                onClick={() => onChange({ ...q, display: d.id })}
+                className={`rounded-full px-3.5 py-2 text-sm font-semibold border-2 transition-colors ${
+                  on ? 'bg-ink border-ink text-paper' : 'border-line hover:border-ink'
+                }`}
+              >
+                {d.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-xs text-ink-soft mt-2">В эфире вид можно переключать клавишей V.</p>
       </div>
 
       {q.type === 'choice' && (
