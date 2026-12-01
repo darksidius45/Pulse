@@ -163,6 +163,23 @@ export const sessions = {
 };
 
 // ---------- Ответы ----------
+export function getReportTotals(sessionId: string) {
+  const row = db.prepare(`
+    SELECT s.created_at AS started_at,
+           COUNT(DISTINCT r.participant_id) AS respondent_count,
+           COUNT(r.participant_id) AS answer_count
+    FROM sessions AS s
+    LEFT JOIN responses AS r ON r.session_id = s.id
+    WHERE s.id = ?
+    GROUP BY s.id, s.created_at
+  `).get(sessionId);
+  if (!row) throw new Error('Сессия не найдена');
+  return {
+    startedAt: Number(row.started_at),
+    respondentCount: Number(row.respondent_count),
+    answerCount: Number(row.answer_count),
+  };
+}
 
 export interface ResponseRow {
   participantId: string;
