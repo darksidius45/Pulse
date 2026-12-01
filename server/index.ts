@@ -9,6 +9,7 @@ import { polls, sessions } from './db.ts';
 import { attachRealtime } from './realtime.ts';
 import { sentiment } from './sentiment/index.ts';
 import { sanitizeQuestions } from './validate.ts';
+import { registerSessionReport } from './session-report-route.ts';
 
 const isProd = process.env.NODE_ENV === 'production';
 // В разработке PORT часто занят окружением под фронтенд, поэтому API слушает API_PORT.
@@ -16,6 +17,7 @@ const PORT = Number((isProd ? process.env.PORT : undefined) ?? process.env.API_P
 const sessionCode = customAlphabet('0123456789', 6);
 
 const app = express();
+registerSessionReport(app);
 app.use(express.json({ limit: '1mb' }));
 
 function starterQuestions(): Question[] {
