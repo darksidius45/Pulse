@@ -178,7 +178,10 @@ export default function Present() {
         <div>
           <p className="font-display font-bold text-3xl">Сессия завершена</p>
           <p className="text-ink-soft mt-2">«{session.title}» — ответы сохранены.</p>
-          <Link to="/" className="btn btn-primary mt-6">К опросам</Link>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link to={`/results/${session.id}`} className="btn btn-primary">Посмотреть итоги</Link>
+            <Link to="/" className="btn btn-ghost">К опросам</Link>
+          </div>
         </div>
       </div>
     );
