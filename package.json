@@ -11,6 +11,7 @@
     "build": "vite build",
     "start": "NODE_ENV=production NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx server/index.ts",
     "bots": "tsx scripts/bots.ts",
+    "test:report": "node --import tsx --test server/session-report.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
