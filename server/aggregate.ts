@@ -10,12 +10,22 @@ export interface MoodSource {
 }
 
 /** Превращает сырые ответы в агрегат для визуализации. */
-export function aggregate(q: Question, rows: ResponseRow[], mood?: MoodSource): ResultsPayload {
+export function aggregate(
+  q: Question,
+  rows: ResponseRow[],
+  mood?: MoodSource,
+  scope: 'live' | 'report' = 'live',
+): ResultsPayload {
   const source = mood && moodEnabled(q) ? mood : undefined;
-  return { questionId: q.id, responders: rows.length, results: build(q, rows, source) };
+  return { questionId: q.id, responders: rows.length, results: build(q, rows, source, scope) };
 }
 
-function build(q: Question, rows: ResponseRow[], mood: MoodSource | undefined): Results {
+function build(
+  q: Question,
+  rows: ResponseRow[],
+  mood: MoodSource | undefined,
+  scope: 'live' | 'report',
+): Results {
   switch (q.type) {
     case 'choice': {
       const counts: Record<string, number> = Object.fromEntries(q.options.map((o) => [o.id, 0]));
@@ -49,7 +59,7 @@ function build(q: Question, rows: ResponseRow[], mood: MoodSource | undefined): 
         .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
       return {
         type: 'wordcloud',
-        words: all.slice(0, 120),
+                words: scope === 'report' ? all : all.slice(0, 120),
         // Настроение считаем по всем словам, а не только по тем, что влезли в облако.
         mood: mood && summarizeMood(mood.status, all.map((w) => ({ score: w.sentiment, weight: w.count }))),
       };
@@ -65,7 +75,7 @@ function build(q: Question, rows: ResponseRow[], mood: MoodSource | undefined): 
         });
       return {
         type: 'open',
-        items: answers.slice(0, 60),
+                items: scope === 'report' ? answers : answers.slice(0, 60),
         mood: mood && summarizeMood(mood.status, answers.map((a) => ({ score: a.sentiment, weight: 1 }))),
       };
     }
