@@ -1,3 +1,5 @@
+import { nanoid } from 'nanoid';
+
 // Безопасная обёртка над localStorage: в приватном режиме он может бросать исключения.
 
 function read(key: string): string | null {
@@ -8,14 +10,15 @@ function write(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ничего не делаем */ }
 }
 
+let fallbackParticipantId: string | undefined;
+
 /** Анонимный идентификатор участника: один на браузер, переживает перезагрузку. */
 export function participantId(): string {
-  let id = read('pulse:pid');
-  if (!id) {
-    id = crypto.randomUUID();
-    write('pulse:pid', id);
-  }
-  return id;
+  const saved = read('pulse:pid');
+  if (saved) return saved;
+  fallbackParticipantId ??= nanoid();
+  write('pulse:pid', fallbackParticipantId);
+  return fallbackParticipantId;
 }
 
 export const hostTokens = {

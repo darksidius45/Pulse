@@ -218,7 +218,7 @@ export interface ServerToClientEvents {
 }
 
 export interface ClientToServerEvents {
-  'audience:join': (p: { code: string; participantId: string }, ack: Ack<AudienceState>) => void;
+  'audience:join': (p: { code: string; participantId: string; sessionId?: string }, ack: Ack<AudienceState>) => void;
   'audience:answer': (p: { questionId: string; value: AnswerValue }, ack: Ack<AnswerValue>) => void;
   'audience:react': (p: { emoji: Reaction }) => void;
   'host:join': (p: { sessionId: string; hostToken: string }, ack: Ack<HostState>) => void;

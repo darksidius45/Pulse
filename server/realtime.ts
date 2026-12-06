@@ -172,15 +172,21 @@ export function attachRealtime(server: HttpServer): IO {
       queueReaction(sessionId, emoji);
     });
 
-    socket.on('audience:join', ({ code, participantId }, ack) => {
-      const s = typeof code === 'string' ? sessions.findLiveByCode(code.replace(/\D/g, '')) : null;
-      if (!s) return ack({ ok: false, error: 'Сессия с таким кодом не найдена или уже закончилась' });
+    socket.on('audience:join', ({ code, participantId, sessionId }, ack) => {
+      const digits = typeof code === 'string' ? code.replace(/\D/g, '') : '';
+      // При повторном входе код уже мог достаться другой сессии.
+      const s = typeof sessionId === 'string' ? sessions.get(sessionId) : sessions.findLiveByCode(digits);
+      if (!s || s.code !== digits) return ack({ ok: false, error: 'Сессия с таким кодом не найдена или уже закончилась' });
       if (typeof participantId !== 'string' || participantId.length < 8 || participantId.length > 64) {
         return ack({ ok: false, error: 'Некорректный идентификатор участника' });
       }
       if (socket.data.sessionId && socket.data.participantId) {
         trackPresence(socket.data.sessionId, socket.data.participantId, -1);
         socket.leave(audienceRoom(socket.data.sessionId));
+      }
+      if (s.status === 'ended') {
+        socket.data = {};
+        return ack({ ok: true, data: audienceState(s, participantId) });
       }
       socket.data = { role: 'audience', sessionId: s.id, participantId };
       socket.join(audienceRoom(s.id));

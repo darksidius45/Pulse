@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { LIMITS, type AnswerValue, type AudienceState, type PublicQuestion } from '../../shared/types.ts';
-import { connect, type PulseSocket } from '../lib/socket.ts';
+import { ACK_TIMEOUT_MS, createSocket, type PulseSocket } from '../lib/socket.ts';
 import { participantId } from '../lib/storage.ts';
 import { Logo } from '../components/Logo.tsx';
 import { ReactionBar } from '../components/Reactions.tsx';
@@ -9,7 +9,7 @@ import { PALETTE, scaleColor } from '../components/viz/util.ts';
 
 export default function Join() {
   const { code } = useParams();
-  return code ? <Live code={code} /> : <CodeForm />;
+  return code ? <Live key={code} code={code} /> : <CodeForm />;
 }
 
 function Shell({ children, title }: { children: ReactNode; title?: string }) {
@@ -56,22 +56,34 @@ function Live({ code }: { code: string }) {
   const socketRef = useRef<PulseSocket | null>(null);
   const [state, setState] = useState<AudienceState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [connected, setConnected] = useState(true);
+  const [connected, setConnected] = useState(false);
 
   useEffect(() => {
-    const socket = connect();
+    const socket = createSocket();
     socketRef.current = socket;
     const pid = participantId();
+    let sessionId: string | undefined;
     socket.on('connect', () => {
-      setConnected(true);
-      socket.emit('audience:join', { code, participantId: pid }, (res) => {
-        if (res.ok) setState(res.data!);
-        else setError(res.error);
+      socket.timeout(ACK_TIMEOUT_MS).emit('audience:join', { code, participantId: pid, sessionId }, (err, res) => {
+        if (err) {
+          if (socket.connected) socket.io.engine.close();
+          return;
+        }
+        if (!res.ok) return setError(res.error);
+        sessionId = res.data!.sessionId;
+        setState(res.data!);
+        setError(null);
+        setConnected(true);
       });
     });
     socket.on('disconnect', () => setConnected(false));
     socket.on('audience:state', setState);
-    return () => { socket.disconnect(); };
+    socket.connect();
+    return () => {
+      socket.removeAllListeners();
+      socket.disconnect();
+      socketRef.current = null;
+    };
   }, [code]);
 
   if (error) return <CodeForm error={error} />;
@@ -90,10 +102,18 @@ function Live({ code }: { code: string }) {
 
   const answer = (value: AnswerValue) =>
     new Promise<string | null>((resolve) => {
-      if (!state.question) return resolve('Нет активного вопроса');
-      socketRef.current?.emit('audience:answer', { questionId: state.question.id, value }, (res) => {
+      const socket = socketRef.current;
+      if (!connected || !socket?.connected) return resolve('Дождитесь переподключения');
+      const questionId = state.question?.id;
+      if (!questionId) return resolve('Нет активного вопроса');
+      socket.timeout(ACK_TIMEOUT_MS).emit('audience:answer', { questionId, value }, (err, res) => {
+        if (err) {
+          // Сервер мог сохранить ответ до обрыва. При повторном входе придёт сохранённое состояние.
+          if (socket.connected) socket.io.engine.close();
+          return resolve('Не удалось подтвердить отправку. Проверьте ответ после переподключения.');
+        }
         if (!res.ok) return resolve(res.error);
-        setState((s) => (s ? { ...s, myAnswer: res.data! } : s));
+        setState((s) => (s?.question?.id === questionId ? { ...s, myAnswer: res.data! } : s));
         navigator.vibrate?.(12);
         resolve(null);
       });
@@ -115,7 +135,7 @@ function Live({ code }: { code: string }) {
           <h1 className="font-display font-bold text-[1.6rem] leading-tight text-balance">{state.question.title}</h1>
           <div className="mt-6 flex-1 flex flex-col">
             {state.votingOpen ? (
-              <AnswerForm key={state.question.id} q={state.question} mine={state.myAnswer} onAnswer={answer} />
+              <AnswerForm key={state.question.id} q={state.question} mine={state.myAnswer} onAnswer={answer} disabled={!connected} />
             ) : (
               <Notice title="Голосование закрыто">Смотрите результаты на экране.</Notice>
             )}
@@ -126,7 +146,7 @@ function Live({ code }: { code: string }) {
       )}
       {/* Место под панель реакций, чтобы она не закрывала кнопку «Отправить» */}
       <div className="h-24 shrink-0" aria-hidden />
-      <ReactionBar onReact={(emoji) => socketRef.current?.emit('audience:react', { emoji })} />
+      <ReactionBar disabled={!connected} onReact={(emoji) => socketRef.current?.volatile.emit('audience:react', { emoji })} />
     </Shell>
   );
 }
@@ -140,13 +160,18 @@ function Notice({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function AnswerForm({ q, mine, onAnswer }: {
+function AnswerForm({ q, mine, onAnswer, disabled }: {
+  disabled: boolean;
   q: PublicQuestion;
   mine: AnswerValue | null;
   onAnswer: (v: AnswerValue) => Promise<string | null>;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!disabled) setError(null);
+  }, [disabled]);
 
   const submit = async (v: AnswerValue) => {
     setBusy(true);
@@ -168,7 +193,7 @@ function AnswerForm({ q, mine, onAnswer }: {
 
   return (
     <>
-      {body}
+      <fieldset disabled={disabled} className="contents">{body}</fieldset>
       {error && <p role="alert" className="mt-3 font-semibold text-coral">{error}</p>}
     </>
   );

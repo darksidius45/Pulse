@@ -12,6 +12,7 @@
     "start": "NODE_ENV=production NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx server/index.ts",
     "bots": "tsx scripts/bots.ts",
     "test:report": "node --import tsx --test server/session-report.test.ts",
+    "test:reconnect": "npm run build && playwright test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "tsx": "^4.23.15"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "^4.3.3",
     "@types/d3-cloud": "^1.2.9",
     "@types/d3-force": "^3.0.10",

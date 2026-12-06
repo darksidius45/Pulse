@@ -6,3 +6,7 @@ dist
 
 # Локальные данные: база SQLite и скачанные модели
 data/
+
+# Результаты браузерных тестов
+/test-results/
+/playwright-report/
