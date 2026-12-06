@@ -3,8 +3,8 @@ import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { AnswerValue, Poll, PollSummary, Question, SessionInfo } from '../shared/types.ts';
 
-const DB_PATH = resolve(process.env.PULSE_DB ?? 'data/pulse.db');
-mkdirSync(dirname(DB_PATH), { recursive: true });
+const DB_PATH = process.env.PULSE_DB ?? 'data/pulse.db';
+if (DB_PATH !== ':memory:') mkdirSync(dirname(resolve(DB_PATH)), { recursive: true });
 
 const db = new DatabaseSync(DB_PATH);
 db.exec(`
