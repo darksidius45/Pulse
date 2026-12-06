@@ -64,7 +64,7 @@ const FULL_WIDTH: [number, number] = [4, 96];
 const PHONE_SIZE: [number, number] = [7, 3];
 
 /** Панель реакций на телефоне участника. Нажатие сразу показывает всплывающую реакцию у кнопки. */
-export function ReactionBar({ onReact }: { onReact: (r: Reaction) => void }) {
+export function ReactionBar({ onReact, disabled }: { onReact: (r: Reaction) => void; disabled: boolean }) {
   const { particles, burst, remove } = useReactionParticles(FULL_WIDTH, PHONE_SIZE);
   const last = useRef(0);
 
@@ -89,6 +89,7 @@ export function ReactionBar({ onReact }: { onReact: (r: Reaction) => void }) {
             <button
               key={r}
               onClick={() => tap(r)}
+              disabled={disabled}
               aria-label={`Реакция ${r}`}
               className="flex-1 aspect-square max-w-12 rounded-full text-2xl grid place-items-center active:scale-125 transition-transform hover:bg-paper-deep"
             >

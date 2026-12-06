@@ -3,6 +3,8 @@ import type { ClientToServerEvents, ServerToClientEvents } from '../../shared/ty
 
 export type PulseSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
-export function connect(): PulseSocket {
-  return io({ transports: ['websocket', 'polling'] });
+export const ACK_TIMEOUT_MS = 5_000;
+
+export function createSocket(): PulseSocket {
+  return io({ transports: ['websocket', 'polling'], autoConnect: false });
 }

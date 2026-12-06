@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { DISPLAYS, displayOf, moodEnabled, type HostState, type ResultsPayload } from '../../shared/types.ts';
-import { connect, type PulseSocket } from '../lib/socket.ts';
+import { ACK_TIMEOUT_MS, createSocket, type PulseSocket } from '../lib/socket.ts';
 import { hostTokens } from '../lib/storage.ts';
 import { useJoinBase } from '../lib/joinUrl.ts';
 import { JoinScreen, Stage } from '../components/Stage.tsx';
@@ -37,7 +37,7 @@ export default function Present() {
   const [state, setState] = useState<HostState | null>(null);
   const [results, setResults] = useState<ResultsPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [connected, setConnected] = useState(true);
+  const [connected, setConnected] = useState(false);
   const [showJoin, setShowJoin] = useState(true);
   const [revealCorrect, setRevealCorrect] = useState(false);
   const [view, setView] = useState<StageView>('results');
@@ -66,46 +66,62 @@ export default function Present() {
       setError('Эту сессию запустили в другом браузере. Управлять ей можно только оттуда.');
       return;
     }
-    const socket = connect();
+    const socket = createSocket();
     socketRef.current = socket;
+
+    let lastIndex: number | undefined;
+    const applyState = (next: HostState) => {
+      const index = next.session.currentIndex;
+      if (index !== lastIndex) {
+        if (index > 0 || lastIndex !== undefined) setShowJoin(false);
+        setRevealCorrect(false);
+        setView('results');
+        setDisplay(null);
+        lastIndex = index;
+      }
+      setState(next);
+      setResults(next.results);
+    };
 
     // После переподключения сервер не помнит комнаты — входим заново.
     socket.on('connect', () => {
-      setConnected(true);
-      socket.emit('host:join', { sessionId, hostToken: token }, (res) => {
+      socket.timeout(ACK_TIMEOUT_MS).emit('host:join', { sessionId, hostToken: token }, (err, res) => {
+        if (err) {
+          if (socket.connected) socket.io.engine.close();
+          return;
+        }
         if (!res.ok) return setError(res.error);
-        // Вернулись в уже идущую сессию — сразу к текущему вопросу, без заставки с QR.
-        if (res.data!.session.currentIndex > 0) setShowJoin(false);
-        setState(res.data!);
-        setResults(res.data!.results);
+        applyState(res.data!);
+        setError(null);
+        setConnected(true);
       });
     });
     socket.on('disconnect', () => setConnected(false));
-    socket.on('host:state', (s) => {
-      setState(s);
-      setResults(s.results);
-    });
+    socket.on('host:state', applyState);
     socket.on('results', setResults);
     socket.on('participants', (n) => setState((s) => (s ? { ...s, participants: n } : s)));
     socket.on('reactions', reactions.burst);
+    socket.connect();
 
     return () => {
+      socket.removeAllListeners();
       socket.disconnect();
+      socketRef.current = null;
     };
   }, [sessionId, reactions.burst]);
 
-  const send = socketRef.current;
+  const send = connected && socketRef.current?.connected ? socketRef.current : null;
   const session = state?.session;
   const index = session?.currentIndex ?? 0;
   const total = state?.questions.length ?? 0;
 
   const goto = useCallback((i: number) => {
-    if (i < 0 || i >= total) return;
+    if (!send?.connected || i < 0 || i >= total) return;
     setRevealCorrect(false);
     setView('results');
     setDisplay(null);
     setShowJoin(false);
-    send?.emit('host:goto', { index: i });
+    send.emit('host:goto', { index: i });
   }, [send, total]);
 
   /** Следующий вид вывода для текущего вопроса — по кругу. */
@@ -228,13 +244,13 @@ export default function Present() {
         className={`absolute bottom-4 left-1/2 -translate-x-1/2 transition-all duration-300 ${idle ? 'opacity-0 translate-y-4 pointer-events-none' : 'opacity-100'}`}
       >
         <div className="flex items-center gap-1 rounded-full bg-ink text-paper p-1.5 shadow-[0_12px_40px_-12px_rgba(28,21,70,0.6)]">
-          <Ctl label="Предыдущий вопрос (←)" onClick={() => goto(index - 1)} disabled={index === 0 && !showJoin}>
+          <Ctl label="Предыдущий вопрос (←)" onClick={() => goto(index - 1)} disabled={!send || (index === 0 && !showJoin)}>
             <path d="M15 5l-7 7 7 7" />
           </Ctl>
           <span className="px-2 font-display font-semibold text-sm tabular-nums min-w-14 text-center">
             {showJoin ? 'QR' : `${index + 1} / ${total}`}
           </span>
-          <Ctl label="Следующий вопрос (→)" onClick={() => (showJoin ? setShowJoin(false) : goto(index + 1))} disabled={!showJoin && index >= total - 1}>
+          <Ctl label="Следующий вопрос (→)" onClick={() => (showJoin ? setShowJoin(false) : goto(index + 1))} disabled={!showJoin && (!send || index >= total - 1)}>
             <path d="M9 5l7 7-7 7" />
           </Ctl>
           <Sep />
@@ -243,6 +259,7 @@ export default function Present() {
           </Ctl>
           <Ctl
             label={session.votingOpen ? 'Закрыть голосование (L)' : 'Открыть голосование (L)'}
+            disabled={!send}
             active={!session.votingOpen}
             onClick={() => send?.emit('host:voting', { open: !session.votingOpen })}
           >
@@ -252,6 +269,7 @@ export default function Present() {
           </Ctl>
           <Ctl
             label={session.resultsVisible ? 'Скрыть результаты (H)' : 'Показать результаты (H)'}
+            disabled={!send}
             active={!session.resultsVisible}
             onClick={() => send?.emit('host:results', { visible: !session.resultsVisible })}
           >
@@ -281,6 +299,7 @@ export default function Present() {
           )}
           <Ctl
             label="Очистить ответы на этот вопрос"
+            disabled={!send}
             onClick={() => confirm('Удалить все ответы на этот вопрос?') && send?.emit('host:reset', { questionId: question.id })}
           >
             <path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4" />
@@ -292,7 +311,7 @@ export default function Present() {
           <span className="px-2 text-sm font-semibold tabular-nums whitespace-nowrap" title="Подключено участников">
             <span className="opacity-60">в зале</span> {state.participants}
           </span>
-          <button onClick={endSession} className="rounded-full px-3 py-2 text-sm font-bold hover:bg-coral transition-colors">
+          <button disabled={!send} onClick={endSession} className="rounded-full px-3 py-2 text-sm font-bold hover:bg-coral transition-colors">
             Завершить
           </button>
         </div>
